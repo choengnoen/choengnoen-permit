@@ -7,7 +7,7 @@
      - กำหนด = วันเริ่มนับ + 10 วันทำการ (ไม่นับเสาร์-อาทิตย์/วันหยุดนักขัตฤกษ์)
      - ร่างผูกกับเคสผ่าน caseId  เมื่อเคสมีวันส่งแขวง (หรือเรื่องจบ) ร่างปิดเองโดยไม่ต้องกรอกซ้ำ
      - เคสที่บันทึกตรงในฟอร์มโดยไม่มีร่าง ระบบสร้างร่างให้เอง (แจ้งเตือน LINE มาจากตารางร่างที่เดียว)
-   ข้อมูลร่าง (คอลเลกชัน drafts): { id, startDate, highway, km, caseId, status:'open'|'cancelled', source, note, createdAt, createdBy }
+   ข้อมูลร่าง (คอลเลกชัน drafts): { id, startDate, highway, km, kmEnd (ถึง กม. · ว่าง = จุดเดียว), caseId, status:'open'|'cancelled', source, note, createdAt, createdBy }
 
    หน้าตา (แบบ "จัดกลุ่มสามช่วง"): แบ่งเป็น เลยกำหนด/ครบวันนี้ · ใกล้ครบ (≤3 วันทำการ) · ยังมีเวลา แต่ละเรื่องบรรทัดเดียว
      คลิกบรรทัด = เปิดฟอร์มบันทึกเคส · ปุ่ม "＋ เพิ่มร่าง" และไอคอนแก้ไข = หน้าต่างลอยกรอกข้อมูลร่าง
@@ -64,6 +64,27 @@
   function tdate(s) { return window.formatThaiDate ? window.formatThaiDate(s) : String(s || ''); }
   function toast(m) { if (window.showToast) window.showToast(m); }
   function fmtKm(n) { return window.formatKm ? window.formatKm(n) : String(n); }
+  // ช่วง กม. ของร่าง: มี kmEnd → "น้อย - มาก" · ไม่มี → กม. เดียว
+  function numOr(v) { return v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v); }
+  function fmtSpan(d) {
+    var a = numOr(d.km), b = numOr(d.kmEnd);
+    if (a === null || b === null) return fmtKm(d.km);
+    var x = fmtKm(Math.min(a, b)), y = fmtKm(Math.max(a, b));
+    return x === y ? x : x + ' - ' + y;
+  }
+  // "ถึง กม." ของเคสที่เพิ่งบันทึก · ระบบที่ฟอร์มไม่มีช่องนี้ส่ง CFG.endOf มา ถ้ายังไม่รู้ให้คงค่าของร่างเดิม (cur)
+  function endOfCase(rec, cur) {
+    if (!CFG.endOf) return numOr(rec.kmEnd);
+    var e = numOr(CFG.endOf(rec));
+    return e === null && cur ? numOr(cur.kmEnd) : e;
+  }
+  // พิมพ์ช่วงในช่อง กม. ช่องเดียว เช่น 52+790-54+600 → แยกลง 2 ช่อง
+  function splitRange() {
+    var el = document.getElementById('drKm'), p = '(\\d+\\s*\\+\\s*\\d+(?:\\.\\d+)?)';
+    var m = el.value.match(new RegExp('^\\s*(?:กม\\.?\\s*)?' + p + '\\s*(?:-|–|—|ถึง)\\s*(?:กม\\.?\\s*)?' + p + '\\s*$'));
+    if (!m) return;
+    el.value = m[1].replace(/\s+/g, ''); document.getElementById('drKmEnd').value = m[2].replace(/\s+/g, '');
+  }
   function d10(s) { var m = String(s || '').match(/^\d{4}-\d{2}-\d{2}/); return m ? m[0] : ''; }
   function caseDocs() { return (window.FBL && FBL.docs) ? FBL.docs(CFG.caseCol) : []; }
   function findCase(id) { var a = caseDocs(); for (var i = 0; i < a.length; i++) if (a[i].__id === id || a[i].id === id) return a[i]; return null; }
@@ -173,7 +194,7 @@
     var canEdit = !d.caseId && d.status !== 'cancelled';
     var canCancel = ACC ? true : !closed;
     return '<div class="dr-ln" role="button" tabindex="0" data-id="' + esc(d.id) + '">' +
-      '<span class="dr-t">ทล.' + esc(d.highway) + sectionText(d.highway) + '<span class="dr-k">กม.' + esc(fmtKm(d.km)) + '</span></span>' +
+      '<span class="dr-t">ทล.' + esc(d.highway) + sectionText(d.highway) + '<span class="dr-k">กม.' + esc(fmtSpan(d)) + '</span></span>' +
       dateText(v) + '<span class="dr-n">' + esc(d.note || '') + '</span>' +
       '<span class="dr-d">' + (v.due ? 'ครบ ' + esc(tdate(v.due)) : '') + '</span>' +
       chip(v) + (d.caseId ? '<span class="dr-chip g">บันทึกเคสแล้ว</span>' : '') +
@@ -265,8 +286,9 @@
       '<div class="dm" role="dialog" aria-modal="true"><div class="dm-h"><b>' + (d ? 'แก้ไขรายการร่าง' : 'เพิ่มรายการร่าง') + '</b><button type="button" class="dm-x" id="drClose" aria-label="ปิด">×</button></div>' +
       '<div class="dm-b">' +
         '<div class="field full"><label>' + esc(CFG.startLabel) + ' <span class="req">*</span></label><input type="date" id="drDate" max="' + t + '" value="' + esc(d ? d.startDate : t) + '"></div>' +
-        '<div class="field"><label>ทล. <span class="req">*</span></label><select id="drHw">' + hwOptions(d ? d.highway : '') + '</select></div>' +
+        '<div class="field full"><label>ทล. <span class="req">*</span></label><select id="drHw">' + hwOptions(d ? d.highway : '') + '</select></div>' +
         '<div class="field"><label>กม. <span class="req">*</span></label><input type="text" id="drKm" placeholder="เช่น 145+200" value="' + esc(d ? fmtKm(d.km) : '') + '"></div>' +
+        '<div class="field"><label>ถึง กม.</label><input type="text" id="drKmEnd" placeholder="กรณีเป็นช่วง" value="' + esc(d && d.kmEnd !== null ? fmtKm(d.kmEnd) : '') + '"></div>' +
         '<div class="field full"><label>หมายเหตุ</label><input type="text" id="drNote" value="' + esc(d ? (d.note || '') : '') + '"></div>' +
       '</div>' +
       '<div class="dm-f">' + (d ? '<button type="button" class="btn btn-outline dm-del" id="drDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1.15em;height:1.15em;flex:none"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>' + (ACC ? 'ลบร่าง' : 'ยกเลิกร่าง') + '</button>' : '') + '<span class="sp"></span>' +
@@ -277,6 +299,7 @@
     document.getElementById('drClose').onclick = closeModal;
     document.getElementById('drCancelEdit').onclick = closeModal;
     document.getElementById('drAdd').onclick = onAdd;
+    document.getElementById('drKm').addEventListener('change', splitRange);
     if (d) document.getElementById('drDel').onclick = function () { cancelDraft(d).then(function (ok) { if (ok) closeModal(); }); };
     m.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); onAdd(); } });
     document.addEventListener('keydown', onKey);
@@ -291,20 +314,25 @@
   }
   async function onAdd() {
     var date = document.getElementById('drDate').value, hw = document.getElementById('drHw').value;
+    splitRange();
+    var endText = document.getElementById('drKmEnd').value.trim(), kmEnd = endText ? CFG.parseKm(endText) : null;
     var km = CFG.parseKm(document.getElementById('drKm').value), note = document.getElementById('drNote').value.trim();
     if (!date) return toast('กรุณากรอก' + CFG.startLabel);
     if (date > today()) return toast(CFG.startLabel + 'เป็นวันในอนาคตไม่ได้');
     if (!hw) return toast('กรุณาเลือกทางหลวง (ทล.)');
     if (km === null || km === undefined) return toast('กรุณากรอก กม. ให้ถูกรูปแบบ เช่น 145+200');
+    if (endText && (kmEnd === null || kmEnd === undefined)) return toast('ช่อง "ถึง กม." ไม่ถูกรูปแบบ เช่น 146+100');
+    if (kmEnd !== null && kmEnd < km) return toast('"ถึง กม." ต้องไม่น้อยกว่า กม. เริ่มต้น');
+    if (kmEnd === km) kmEnd = null;
     if (editingDraftId) {
-      var ok = await save({ id: editingDraftId, startDate: date, highway: String(hw), km: km, note: note });
+      var ok = await save({ id: editingDraftId, startDate: date, highway: String(hw), km: km, kmEnd: kmEnd, note: note });
       if (ok) { toast('แก้ไขร่างแล้ว'); closeModal(); }
       return;
     }
     var dup = drafts.some(function (d) { return d.status !== 'cancelled' && d.startDate === date && String(d.highway) === String(hw) && Number(d.km) === km; }) ||
       caseDocs().some(function (c) { return !c.deletedAt && d10(CFG.startOf(c)) === date && String(c.highway) === String(hw) && Number(c.km) === km; });
     if (dup && !(await ask('เพิ่มร่างซ้ำหรือไม่ ?', 'ทล.' + hw + ' กม.' + fmtKm(km), 'มีร่างหรือเคสวันที่ ทล. และ กม. เดียวกันอยู่แล้ว', 'เพิ่มซ้ำ', false))) return;
-    var rec = { id: newId(), startDate: date, highway: String(hw), km: km, caseId: '', status: 'open', source: 'web', note: note, createdAt: new Date().toISOString(), createdBy: who() };
+    var rec = { id: newId(), startDate: date, highway: String(hw), km: km, kmEnd: kmEnd, caseId: '', status: 'open', source: 'web', note: note, createdAt: new Date().toISOString(), createdBy: who() };
     if (await save(rec)) { toast('เพิ่มร่างแล้ว ครบกำหนด ' + tdate(addWork(date, LIMIT_DAYS))); closeModal(); }
   }
   /* กล่องยืนยันของระบบเอง (หน้าตาเดียวกับกล่องลบรายการ/ออกจากฟอร์ม — ไม่ใช้ confirm() ของเบราว์เซอร์) · Esc / คลิกฉากหลัง / ปุ่ม × / ปุ่ม กลับ = ยกเลิก */
@@ -329,13 +357,13 @@
   async function cancelDraft(d) {
     // ลบ/ยกเลิก = ตั้งสถานะ "cancelled" (สมาชิกทุกคนทำได้ · ไม่ต้องแก้ Rules · LINE เลิกติดตามร่างนี้) · คืนค่า true เมื่อทำสำเร็จ
     var word = ACC ? 'ลบร่าง' : 'ยกเลิกร่าง';
-    if (!(await ask(word + 'นี้หรือไม่ ?', 'ทล.' + d.highway + ' กม.' + fmtKm(d.km), (ACC ? 'ร่างจะหายจากตาราง และระบบจะไม่แจ้งเตือนอีก' : 'ร่างจะไม่ถูกติดตาม และระบบจะไม่แจ้งเตือนอีก'), word, true))) return false;
+    if (!(await ask(word + 'นี้หรือไม่ ?', 'ทล.' + d.highway + ' กม.' + fmtSpan(d), (ACC ? 'ร่างจะหายจากตาราง และระบบจะไม่แจ้งเตือนอีก' : 'ร่างจะไม่ถูกติดตาม และระบบจะไม่แจ้งเตือนอีก'), word, true))) return false;
     if (await save({ id: d.id, status: 'cancelled', cancelledAt: new Date().toISOString(), cancelledBy: who() })) { toast(word + 'แล้ว'); return true; }
     return false;
   }
   function makeCase(d) {
     // openNew ล้างฟอร์มก่อน (ล้างค่าค้างด้วย) จึงตั้งค่าร่างที่รอผูกหลังเรียก · ถ้าหน้านั้นเลือกเปิดเรื่องเดิมแทน (ชี้แนวเขต) จะคืน { existingId }
-    var r = CFG.openNew({ startDate: d.startDate, highway: d.highway, km: d.km, draftId: d.id });
+    var r = CFG.openNew({ startDate: d.startDate, highway: d.highway, km: d.km, kmEnd: d.kmEnd, draftId: d.id });
     pendingId = d.id;
     pendingExisting = (r && r.existingId) ? String(r.existingId) : '';
   }
@@ -348,12 +376,12 @@
     try {
       var start = d10(CFG.startOf(rec)), hw = String(rec.highway == null ? '' : rec.highway), km = Number(rec.km);
       var p = pendingId ? byId(pendingId) : null, pe = pendingExisting; pendingId = null; pendingExisting = '';
-      if (p && !p.caseId && (isNew || pe === String(rec.id))) { await FBL.saveDraft({ id: p.id, caseId: rec.id, startDate: start || p.startDate, highway: hw, km: km }); return; }
+      if (p && !p.caseId && (isNew || pe === String(rec.id))) { await FBL.saveDraft({ id: p.id, caseId: rec.id, startDate: start || p.startDate, highway: hw, km: km, kmEnd: endOfCase(rec, p) }); return; }
       var linked = null;
       drafts.forEach(function (d) { if (d.caseId === rec.id && d.status !== 'cancelled') linked = d; });
       if (linked) {
-        if (linked.startDate !== start || String(linked.highway) !== hw || Number(linked.km) !== km)
-          await FBL.saveDraft({ id: linked.id, startDate: start || linked.startDate, highway: hw, km: km });
+        if (linked.startDate !== start || String(linked.highway) !== hw || Number(linked.km) !== km || linked.kmEnd !== endOfCase(rec, linked))
+          await FBL.saveDraft({ id: linked.id, startDate: start || linked.startDate, highway: hw, km: km, kmEnd: endOfCase(rec, linked) });
         return;
       }
       if (!start) return;
@@ -362,8 +390,8 @@
       if (!isNew && workLeft(today(), start) < -22) return;
       var match = null;
       drafts.forEach(function (d) { if (!d.caseId && d.status !== 'cancelled' && d.startDate === start && String(d.highway) === hw && Number(d.km) === km) match = d; });
-      if (match) { await FBL.saveDraft({ id: match.id, caseId: rec.id }); return; }
-      await FBL.saveDraft({ id: 'a-' + rec.id, startDate: start, highway: hw, km: km, caseId: rec.id, status: 'open', source: 'auto', note: '', createdAt: new Date().toISOString(), createdBy: who() });
+      if (match) { await FBL.saveDraft({ id: match.id, caseId: rec.id, kmEnd: endOfCase(rec, match) }); return; }
+      await FBL.saveDraft({ id: 'a-' + rec.id, startDate: start, highway: hw, km: km, kmEnd: endOfCase(rec, null), caseId: rec.id, status: 'open', source: 'auto', note: '', createdAt: new Date().toISOString(), createdBy: who() });
     } catch (e) { console.error('draft link failed', e); toast('บันทึกเคสแล้ว แต่ผูกกับรายการร่างไม่สำเร็จ'); }
   }
 
@@ -376,7 +404,7 @@
   }
   function norm(d) {
     return { id: d.id || d.__id, startDate: d10(d.startDate), highway: String(d.highway == null ? '' : d.highway), km: Number(d.km),
-      caseId: d.caseId || '', status: d.status === 'cancelled' ? 'cancelled' : 'open', source: d.source || '', note: d.note || '', createdAt: d.createdAt || '', createdBy: d.createdBy || '' };
+      kmEnd: numOr(d.kmEnd), caseId: d.caseId || '', status: d.status === 'cancelled' ? 'cancelled' : 'open', source: d.source || '', note: d.note || '', createdAt: d.createdAt || '', createdBy: d.createdBy || '' };
   }
 
   window.DRAFTS = {
