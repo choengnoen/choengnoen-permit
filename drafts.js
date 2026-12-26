@@ -105,6 +105,7 @@
       '#draftCard .dr-ln:hover{background:#f7fafc}#draftCard .dr-ln:focus-visible{outline:2px solid var(--amber-500,#f07a1f);outline-offset:-2px}' +
       '#draftCard .dr-t{font-family:Kanit,Sarabun,sans-serif;font-weight:600;font-size:15px;min-width:150px;flex:0 1 auto;color:var(--ink,#182430)}' +
       '#draftCard .dr-s,#draftCard .dr-k{margin-left:14px}#draftCard .dr-n{margin-left:6px;flex:1;min-width:0;color:#777;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '#draftCard .dr-w{margin-left:4px;color:#555;font-size:14px;white-space:nowrap}' +
       '#draftCard .dr-d{color:#555;font-size:13.5px;white-space:nowrap}' +
       '#draftCard .dr-act{display:flex;gap:2px;margin-left:2px}' +
       '#draftCard .dr-ib{border:none;background:transparent;width:32px;height:32px;border-radius:8px;cursor:pointer;color:#8a929c;display:inline-grid;place-items:center;padding:0}' +
@@ -160,14 +161,21 @@
   }
 
   // บรรทัดเดียวของหนึ่งร่าง
+  // วันที่ของเรื่อง เช่น "เกิดเหตุ 20 ส.ค. 69" (ชื่อวันตาม CFG.startLabel · CFG.rowDate(c) ใช้เมื่อระบบต้องการแสดงวันอื่นของเคสที่บันทึกแล้ว)
+  function dateText(v) {
+    var label = String(CFG.startLabel || '').replace(/^วัน(ที่)?/, ''), date = v.start, x = v.c && CFG.rowDate ? CFG.rowDate(v.c) : null;
+    if (x && d10(x.date)) { label = x.label; date = d10(x.date); }
+    return date ? '<span class="dr-w">' + esc(label) + ' ' + esc(tdate(date)) + '</span>' : '';
+  }
+
   function rowHtml(r) {
     var d = r.d, v = r.v, closed = r.closed;
     var canEdit = !d.caseId && d.status !== 'cancelled';
     var canCancel = ACC ? true : !closed;
     return '<div class="dr-ln" role="button" tabindex="0" data-id="' + esc(d.id) + '">' +
       '<span class="dr-t">ทล.' + esc(d.highway) + sectionText(d.highway) + '<span class="dr-k">กม.' + esc(fmtKm(d.km)) + '</span></span>' +
-      '<span class="dr-n">' + esc(d.note || '') + '</span>' +
-      '<span class="dr-d">' + (v.due ? 'ครบ ' + esc(tdate(v.due)) : esc(tdate(v.start))) + '</span>' +
+      dateText(v) + '<span class="dr-n">' + esc(d.note || '') + '</span>' +
+      '<span class="dr-d">' + (v.due ? 'ครบ ' + esc(tdate(v.due)) : '') + '</span>' +
       chip(v) + (d.caseId ? '<span class="dr-chip g">บันทึกเคสแล้ว</span>' : '') +
       '<span class="dr-act">' +
         (canEdit ? '<button type="button" class="dr-ib" data-act="edit" title="แก้ไขร่าง" aria-label="แก้ไขร่าง">' + ICON_EDIT + '</button>' : '') +
