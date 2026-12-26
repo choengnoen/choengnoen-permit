@@ -3062,6 +3062,21 @@ function setSelVals(sel, vals){
 }
 const DSEL_DESC = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
 const DSEL_IDX = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+// วางเมนูเลือกให้อยู่ในกรอบที่มองเห็นจริง (ทั้งหน้าจอ และกรอบเลื่อน/กรอบตัดขอบของหน้าต่างที่ช่องนั้นอยู่) — เปิดลงถ้าที่พอ ไม่พอก็เปิดขึ้น และจำกัดความสูงเมนู (เลื่อนดูในเมนูได้) ไม่ให้ส่วนบน/ล่างถูกตัดขอบ
+function placeDropdown(wrap, menu){
+  const r = wrap.getBoundingClientRect();
+  let top = 0, bottom = window.innerHeight;
+  for (let p = wrap.parentElement; p && p !== document.body; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') { const pr = p.getBoundingClientRect(); top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
+  }
+  const pad = 8, below = bottom - r.bottom - pad, above = r.top - top - pad;
+  menu.style.maxHeight = '';
+  const want = Math.min(menu.scrollHeight, 280);
+  const up = below < want && above > below;
+  wrap.classList.toggle('dsel-up', up);
+  menu.style.maxHeight = Math.max(110, Math.min(280, (up ? above : below) - 4)) + 'px';
+}
 function closeAllDropdownMenus(except){
   document.querySelectorAll('.dsel-menu').forEach(m => { if (m !== except) m.style.display = 'none'; });
 }
@@ -3119,10 +3134,7 @@ function enhanceSelect(sel){
     menu.innerHTML = menuHtml();
     if (multi) menu.setAttribute('aria-multiselectable', 'true');
     menu.style.display = '';
-    // ที่ว่างด้านล่างไม่พอ (เช่นชิดแถบบันทึกล่างจอ) ให้เปิดขึ้นด้านบน
-    const r = wrap.getBoundingClientRect();
-    const need = Math.min(menu.scrollHeight, 280) + 90;
-    wrap.classList.toggle('dsel-up', window.innerHeight - r.bottom < need && r.top > window.innerHeight - r.bottom);
+    placeDropdown(wrap, menu);
     active = sel.selectedIndex;
     paint();
   };
@@ -4418,6 +4430,7 @@ function enhanceCombo(input, listId){
     closeAllDropdownMenus(menu);
     menu.innerHTML = shown.map((x, i) => `<div class="it-dd-item dsel-item${x === q ? ' sel' : ''}" data-i="${i}" role="option">${escapeHtml(x)}${x === q ? '<span class="dsel-tick">✓</span>' : ''}</div>`).join('');
     menu.style.display = '';
+    placeDropdown(wrap, menu);
     active = shown.indexOf(q); paint();
   };
   const choose = (i) => {
