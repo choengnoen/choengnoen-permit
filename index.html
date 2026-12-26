@@ -1118,12 +1118,13 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .sec-tag{display:inline-block;border-radius:6px;padding:0 7px;font-size:11.5px;font-weight:600;background:var(--paper-2);color:var(--ink-soft);margin-left:6px;white-space:nowrap}
 .dsel.dsel-fit{width:max-content;max-width:100%;min-width:240px}
 .addr-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 12px}
-.addr-grid .a-name{grid-column:span 9}.addr-grid .a-phone{grid-column:span 3}
-.addr-grid.has-org .a-name{grid-column:span 5}.addr-grid .a-org{grid-column:span 4}
-.addr-grid .a-house{grid-column:span 2}.addr-grid .a-moo{grid-column:span 1}.addr-grid .a-street{grid-column:span 3}
-.addr-grid .a-tam{grid-column:span 3}.addr-grid .a-chip{grid-column:span 3}
+.addr-grid .a-name{grid-column:span 6}.addr-grid .a-phone{grid-column:span 3}
+.addr-grid .a-org{grid-column:span 6}
+.addr-grid .a-house{grid-column:span 2}.addr-grid .a-moo{grid-column:span 1}.addr-grid .a-street{grid-column:span 6}
+.addr-grid .a-tam{grid-column:span 3}.addr-grid .a-chip{grid-column:span 3}.addr-grid.has-org .a-tam,.addr-grid.has-org .a-chip{grid-column:span 6}
+.dcombo input{width:100%;padding-right:28px}.dcombo .dsel-caret{position:absolute;right:10px;top:50%;transform:translateY(-50%)}
 .addr-grid.addr-manual{margin-top:10px}.addr-grid.addr-manual .a-prov,.addr-grid.addr-manual .a-amp,.addr-grid.addr-manual .a-zip{grid-column:span 4}
-@media(max-width:720px){.addr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.addr-grid .field{grid-column:span 1 !important}.addr-grid .a-name,.addr-grid .a-street,.addr-grid .a-org,.addr-grid .a-chip{grid-column:1/-1 !important}}
+@media(max-width:720px){.addr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.addr-grid .field{grid-column:span 1 !important}.addr-grid .a-name,.addr-grid .a-phone,.addr-grid .a-street,.addr-grid .a-org,.addr-grid .a-chip{grid-column:1/-1 !important}}
 .addr-chip{display:flex;align-items:center;gap:8px;height:var(--field-h);box-sizing:border-box;padding:0 10px;background:#fff;border:1px solid #cfe6d9;border-radius:8px;font-size:14.5px;white-space:nowrap}
 .addr-chip.empty{border:1px dashed #c9cec7;background:#fafbfa;color:var(--ink-mute);font-size:13px}
 .addr-chip #addrChipText{overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -1338,7 +1339,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .snap-stamp{padding:8px 16px 10px;background:#fff;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-mute);text-align:center}
 </style>
 <script src="emoji-img.js" defer></script>
-<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226" defer></script>
+<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226b" defer></script>
 </head>
 <body>
 <div class="page-loading-overlay" id="pageLoadingOverlay">
@@ -1577,19 +1578,19 @@ tr.route-editable:hover td{background:var(--amber-glow)}
           <input type="text" id="f_deedNo">
         </div>
       </div>
-      <div class="grid grid-3" id="landWrap" style="margin-top:12px;display:none">
-        <div class="field">
+      <div class="grid grid-3 nt-row" id="landWrap" style="margin-top:12px;display:none">
+        <div class="field n3">
           <label>ผู้ขอเป็นเจ้าของที่ดินเอง</label>
           <select id="f_landOwnerSame">
             <option value="ใช่">ใช่</option>
             <option value="ไม่ใช่">ไม่ใช่ — เจ้าของที่ดินเป็นบุคคลอื่น</option>
           </select>
         </div>
-        <div class="field" id="landOwnerNameWrap" style="display:none">
+        <div class="field n6" id="landOwnerNameWrap" style="display:none">
           <label>ชื่อเจ้าของที่ดิน</label>
           <input type="text" id="f_landOwnerName">
         </div>
-        <div class="field">
+        <div class="field n3">
           <label>ที่ดินติดจำนอง</label>
           <select id="f_mortgaged">
             <option value="ไม่มี">ไม่มี</option>

@@ -47,6 +47,20 @@
     return null;
   }
 
+  // หัวช่องเดิมย้ายไปอยู่เหนือช่องชื่อ และเพิ่มหัวช่อง "คำนำหน้า" เหนือช่องเลือก
+  function splitLabel(wrap) {
+    var field = wrap.closest('.field'), old = null;
+    if (!field) return;
+    [].forEach.call(field.children, function (c) { if (!old && c.tagName === 'LABEL') old = c; });
+    if (!old) return;
+    var row = document.createElement('div'), lb = document.createElement('label');
+    row.className = 'nt-labels';
+    lb.textContent = 'คำนำหน้า';
+    field.insertBefore(row, old);
+    row.appendChild(lb);
+    row.appendChild(old);
+  }
+
   function enhance(input) {
     if (input._nameTitle || input.type === 'hidden' || !input.parentNode) return;
     input._nameTitle = true;
@@ -63,12 +77,13 @@
     input.parentNode.insertBefore(wrap, input);
     wrap.appendChild(sel);
     wrap.appendChild(input);
+    splitLabel(wrap);
 
     var sep = '';   // ช่องว่างหลังคำนำหน้าในข้อมูลเดิม เก็บไว้ให้ข้อความเหมือนเดิมทุกตัวถ้าไม่ได้แก้
 
     function addOption(t) {
       var o = document.createElement('option');
-      o.value = t; o.textContent = t || 'คำนำหน้า';
+      o.value = t; o.textContent = t || '— เลือก —';
       sel.appendChild(o);
     }
     function setTitle(t) {
@@ -119,12 +134,19 @@
   var st = document.createElement('style');
   st.setAttribute('data-name-title', '1');
   st.textContent =
-    '.nt-wrap{display:flex;gap:6px;width:100%;min-width:0}' +
-    '.nt-wrap>.nt-title{flex:0 0 112px;width:112px;min-width:0}' +
+    '.nt-wrap,.nt-labels{display:flex;gap:var(--nt-gap,8px);width:100%;min-width:0}' +
+    '.nt-wrap>.nt-title,.nt-labels>label:first-child{flex:0 0 var(--nt-w,112px);width:var(--nt-w,112px);min-width:0}' +
+    '.nt-labels>label+label{flex:1 1 0;min-width:0}' +
     '.nt-wrap>input{flex:1 1 0!important;width:auto!important;min-width:0!important}' +
     '.nt-wrap .dsel-btn{padding-left:10px;padding-right:8px;gap:4px}' +
     '.nt-wrap .dsel-size{display:none}' +
-    '.nt-wrap .dsel-menu{min-width:150px;right:auto}';
+    '.nt-wrap .dsel-menu{min-width:150px;right:auto}' +
+    // แถว 12 ส่วนสำหรับแถวที่มีช่องชื่อ: ใส่ class nt-row ที่ .grid แล้วใส่ n2-n9 ที่ .field (จอเล็กเรียงลงมาตามเดิม)
+    '@media(min-width:721px){.grid.nt-row{grid-template-columns:repeat(12,minmax(0,1fr))}' +
+    [2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '.nt-row>.n' + n + '{grid-column:span ' + n + '}'; }).join('') +
+    // ช่องคำนำหน้ากว้าง 2 ส่วนพอดี ให้ขอบตรงกับช่องแถวอื่น
+    '.nt-row>.n6,.addr-grid>.a-name{--nt-gap:12px;--nt-w:calc(33.333% - 8px)}' +
+    '.nt-row>.n8{--nt-gap:12px;--nt-w:calc(25% - 9px)}}';
   document.head.appendChild(st);
 
   function start() {
