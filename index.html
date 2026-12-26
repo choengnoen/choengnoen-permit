@@ -967,6 +967,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .cd-ss{font-size:12px;line-height:1.25;color:var(--ink-mute);overflow-wrap:anywhere}
 .cd-st.ok .cd-ss{color:#1c7a4d}.cd-st.warn .cd-ss{color:#a85d00;font-weight:600}.cd-st.bad .cd-ss{color:#b3261e;font-weight:700}
 .cd-sn{font-size:11.5px;line-height:1.25;color:var(--ink-mute)}
+.cd-late{display:block;color:#a85d00;font-weight:600}.cd-rs{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .cd-age{flex:none;border-left:1px solid var(--line);padding-left:14px;display:flex;flex-direction:column;justify-content:center;min-width:100px}
 .cd-age span{font-size:12px;color:var(--ink-mute)}.cd-age b{font-family:'Kanit',sans-serif;font-size:20px;line-height:1.2}
 .cd-na{color:#9aa3ad;font-weight:400}.cd-nw{white-space:nowrap}
@@ -1633,6 +1634,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
         <div class="send-fields">
           <div class="field"><label>เลขที่หนังสือ (ส่งแขวง)</label><div class="ref-field" id="refField"><span class="ref-prefix" id="refPrefix">สทล.14 ขท.ระยอง.</span><input type="text" id="f_referenceNo"></div></div>
           <div class="field"><label>วันที่หนังสือ (ส่งแขวง)</label><span id="sendSlot"></span></div>
+          <div class="field wide" id="sentNoteWrap" style="display:none"><label>หมายเหตุส่งล่าช้า</label><input type="text" id="f_sentNote" maxlength="200" autocomplete="off"></div>
         </div>
       </div>
     </div>
@@ -2077,7 +2079,7 @@ function deadlineInfo(r){
   if (r.sentDate) {
     const late = workdaysBetween(due, r.sentDate);
     return late > 0
-      ? { key: 'late', cls: 'bad', text: 'ส่งช้า ' + late + ' วันทำการ', due }
+      ? { key: 'late', cls: 'ok', text: 'ส่งแล้ว · ช้า ' + late + ' วันทำการ', due, late }
       : { key: 'ontime', cls: 'ok', text: 'ส่งทันกำหนด', due };
   }
   if (isDecided(r)) return { key: 'na', cls: 'na', text: '-', due };
@@ -4163,6 +4165,7 @@ function refreshStepStates(){
   }
   renderSendHero('รับเรื่อง', snap.dateReceived, snap.sentDate,
     isCancelled(snap) ? 'ยกเลิก / ถอนเรื่อง' : (isDecided(snap) ? 'ได้ผลพิจารณาแล้ว' : ''));
+  toggleSentNote(Math.max(sentLateDays(snap), sendHeroLate));
   refreshDateHints();
 }
 /* ===== เลขที่หนังสืออ้างอิง: ส่วนหน้าตายตัว "สทล.14 ขท.ระยอง." ระบบใส่ให้ เจ้าหน้าที่พิมพ์เฉพาะส่วนที่เหลือ (เช่น 1/123) ===== */
@@ -4206,20 +4209,36 @@ initReferenceNoField();
 /* การ์ดกำหนดส่งเอกสารถึงแขวง (แบบเดียวกับระบบชี้แนวเขต): ครบกำหนด = วันรับเรื่อง + 10 วันทำการ (นับแบบเดียวกับรายการร่าง/LINE)
    วันครบกำหนดเป็นจุดเด่น · จำนวนวันทำการที่เหลือ/เกินเป็นป้ายรอง */
 const SEND_LIMIT_DAYS = 10;
+let sendHeroLate = 0;   // จำนวนวันที่ช้าตามการ์ดในฟอร์ม
+/* ส่งแขวงช้ากว่ากำหนด = ถือว่าส่งแล้ว (เขียว) บอกจำนวนวันที่ช้า และใส่หมายเหตุได้ (ฟิลด์ sentNote) */
+function sentLateNote(late, note){
+  const n = String(note || '').trim();
+  return (late > 0 ? '<span class="cd-late cd-nw">ช้า ' + late + ' วันทำการ</span>' : '') + (n ? '<span class="cd-rs" title="' + escapeHtml(n) + '">' + escapeHtml(n) + '</span>' : '');
+}
+// ช่องหมายเหตุในฟอร์ม แสดงเมื่อส่งช้า หรือมีข้อความเดิมอยู่แล้ว
+function toggleSentNote(late){
+  document.getElementById('sentNoteWrap').style.display = (late > 0 || document.getElementById('f_sentNote').value.trim()) ? '' : 'none';
+}
+// จำนวนวันทำการที่ส่งช้า: มีวันตรวจเอกสารครบ = นับกำหนด 3 วันทำการ · ไม่มี = 10 วันทำการจากวันรับเรื่อง (แบบเดียวกับการ์ดในฟอร์ม)
+function sentLateDays(r){
+  if (isCancelled(r) || !r.sentDate) return 0;
+  if (r.docCheckedDate) return deadlineInfo(r).late || 0;
+  try { return r.dateReceived && window.DRAFTS ? Math.max(0, -DRAFTS.workLeft(r.sentDate, DRAFTS.addWorkdays(r.dateReceived, SEND_LIMIT_DAYS))) : 0; } catch (e) { return 0; }
+}
 function renderSendHero(startLabel, start, sent, doneText){
   const box = document.getElementById('sendHero');
   if (!box) return;
   const today = todayYmd();
   let due = '';
   try { if (start && window.DRAFTS) due = DRAFTS.addWorkdays(start, SEND_LIMIT_DAYS); } catch (e) { due = ''; }
-  let cls = '', head = 'ครบกำหนดส่งแขวง', big = '', st = '', foot = '';
+  let cls = '', head = 'ครบกำหนดส่งแขวง', big = '', st = '', foot = '', lateDays = 0;
   if (!due) { cls = 'na'; head = 'ต้องส่งแขวงภายใน'; big = SEND_LIMIT_DAYS + '<span>วันทำการ</span>'; foot = 'นับจากวัน' + startLabel; }
   else {
     const p = formatThaiDate(due).split(' ');
     big = escapeHtml(p[0]) + '<span>' + escapeHtml(p.slice(1).join(' ')) + '</span>';
     if (sent) {
       const late = -DRAFTS.workLeft(sent, due);
-      if (late > 0) { cls = 'bad'; st = 'ส่งเกินกำหนด ' + late + ' วันทำการ'; } else { cls = 'ontime'; st = 'ส่งทันกำหนด'; }
+      cls = 'ontime'; st = late > 0 ? 'ส่งแล้ว · ช้า ' + late + ' วันทำการ' : 'ส่งทันกำหนด'; lateDays = Math.max(0, late);
       foot = 'ส่งแขวงเมื่อ ' + formatThaiDate(sent);
     } else {
       foot = 'นับ ' + SEND_LIMIT_DAYS + ' วันทำการจากวัน' + startLabel;
@@ -4233,6 +4252,7 @@ function renderSendHero(startLabel, start, sent, doneText){
   box.className = 'send-hero' + (cls ? ' ' + cls : '');
   box.innerHTML = `<small>${head}</small><div class="big${due ? ' due' : ''}">${big}</div>`
     + (st ? `<span class="sh-st">${escapeHtml(st)}</span>` : '') + `<small>${escapeHtml(foot)}</small>`;
+  sendHeroLate = lateDays;
   document.getElementById('sendSub').textContent = start ? startLabel + 'เมื่อ ' + formatThaiDate(start) : '';
 }
 
@@ -4559,7 +4579,7 @@ function clearForm(){
   ['f_permitType','f_subType','f_receivedNo','f_typeDetail','f_reason','f_applicantName','f_orgName','f_applicantPhone','f_applicantAddress',
    'f_proxyName','f_proxyPhone','f_section','f_km','f_kmEnd','f_side','f_moo','f_tambon','f_amphoe','f_location','f_deedNo','f_landOwnerName',
    'f_appointDate','f_inspectResult','f_inspectNote','f_eServiceRef','f_storageLocation',
-   'f_result','f_resultDate','f_permitNo','f_permitDate','f_validFrom','f_validTo','f_note','f_cancelReason'
+   'f_result','f_resultDate','f_permitNo','f_permitDate','f_validFrom','f_validTo','f_note','f_sentNote','f_cancelReason'
   ].forEach(id => setV(id, ''));
   STEPS.forEach(s => setV('f_step_' + s.field, ''));
   setReferenceNoField('');
@@ -4607,7 +4627,7 @@ function loadRecordIntoForm(rec){
   setV('f_fiscalYear', fy);
   ['permitType','subType','receivedFrom','receivedNo','typeDetail','reason','applicantName','orgName','applicantPhone','applicantAddress',
    'proxyName','proxyPhone','side','location','tambon','amphoe','changwat','deedNo','landOwnerName','appointDate','inspectResult','inspectNote',
-   'eServiceRef','storageLocation','result','resultDate','permitNo','permitDate','validFrom','validTo','note','cancelReason'
+   'eServiceRef','storageLocation','result','resultDate','permitNo','permitDate','validFrom','validTo','note','sentNote','cancelReason'
   ].forEach(k => setV('f_' + k, rec[k] || ''));
   setReferenceNoField(rec.outLetterNo);
   setV('f_dateReceived', rec.dateReceived || '');
@@ -4805,7 +4825,7 @@ async function saveFormRun(){
     validFrom: v('f_validFrom'), validTo: v('f_validTo'),
     copyReceived: document.getElementById('f_copyReceived').checked,
     cancelled: snap.cancelled, cancelReason: snap.cancelled ? v('f_cancelReason').trim() : '',
-    note: v('f_note').trim(),
+    note: v('f_note').trim(), sentNote: v('f_sentNote').trim(),
     recordedBy: oldRec ? (oldRec.recordedBy || recorderName) : recorderName,
     updatedBy: recorderName,
     createdAt: oldRec ? (oldRec.createdAt || now) : now,
@@ -5270,6 +5290,7 @@ function openCaseDetailModal(id){
     const d = normalizeDateStr(rec[s.field]);
     const label = SHORT_STEP[s.field] || s.label;
     if (isCancelled(rec) && !d) return stepLi('n', label, 'ยกเลิก');
+    if (d && s.field === 'sentDate') return stepLi('ok', label, 'ส่งแล้ว ' + sd(d), sentLateNote(sentLateDays(rec), rec.sentNote));
     if (d) return stepLi('ok', label, sd(d));
     if (s.field === 'sentDate') {
       if (dl.key === 'none' || !dl.due) return stepLi('warn', label, 'รอเอกสารครบ');
@@ -5349,6 +5370,7 @@ function openCaseDetailModal(id){
                   ${rec.deedNo ? `<dt>โฉนดเลขที่</dt><dd>${escapeHtml(rec.deedNo)}</dd>` : ''}
                   ${rec.permitType === 'access' ? `<dt>เจ้าของที่ดิน</dt><dd>${rec.landOwnerSame === 'ไม่ใช่' ? escapeHtml(rec.landOwnerName || 'บุคคลอื่น') : 'ผู้ขอเป็นเจ้าของเอง'}${rec.mortgaged === 'มี' ? ' · ติดจำนอง' : ''}</dd>` : ''}
                   <dt>รับเรื่องจาก</dt><dd>${rec.receivedFrom ? escapeHtml(rec.receivedFrom) : CD_NA}${rec.receivedNo ? ' · ' + escapeHtml(rec.receivedNo) : ''}</dd>
+                  ${rec.sentNote ? `<dt>หมายเหตุส่งล่าช้า</dt><dd>${escapeHtml(rec.sentNote)}</dd>` : ''}
                   ${rec.note ? `<dt>หมายเหตุ</dt><dd>${escapeHtml(rec.note)}</dd>` : ''}
                   <dt>ผู้บันทึก</dt><dd>${rec.recordedBy ? escapeHtml(rec.recordedBy) : CD_NA}${rec.updatedBy && rec.updatedBy !== rec.recordedBy ? ' · แก้ไขล่าสุดโดย ' + escapeHtml(rec.updatedBy) : ''}</dd>
                 </dl></div>
@@ -5435,7 +5457,7 @@ async function openTrashModal(){
   listEl.innerHTML = items.map(r => `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
       <div>
-        <div><b>${escapeHtml(typeShort(r.permitType))}</b> · ทล.${escapeHtml(r.highway || '-')} กม.${escapeHtml(formatKm(r.km) || '-')} — ${escapeHtml(applicantText(r) || 'ไม่ระบุผู้ขอ')}</div>
+        <div><b>${escapeHtml(typeShort(r.permitType))}</b> · ทล.${escapeHtml(r.highway || '-')} กม.${escapeHtml(kmText(r) || '-')} — ${escapeHtml(applicantText(r) || 'ไม่ระบุผู้ขอ')}</div>
         <div class="hint">ลบโดย ${escapeHtml(r.deletedBy || '-')} เมื่อ ${escapeHtml(formatThaiDate(normalizeDateStr(r.deletedAt)) || String(r.deletedAt || '-'))}</div>
       </div>
       <div style="display:flex;gap:8px;flex-shrink:0">
@@ -6038,7 +6060,7 @@ async function exportExcel(rows, meta){
 
   // ชีต 3: เอกสารที่ยังขาด (เฉพาะเรื่องที่ยังไม่ยกเลิก)
   const ws3 = wb.addWorksheet('เอกสารที่ยังขาด');
-  const H3 = [['เลขที่เรื่อง', 11], ['ประเภทงาน', 22], ['ผู้ขอ', 26], ['โทร', 14], ['ทล./กม.', 16], ['เอกสารที่ยังขาด', 60], ['จำนวน', 10]];
+  const H3 = [['เลขที่เรื่อง', 11], ['ประเภทงาน', 22], ['ผู้ขอ', 26], ['โทร', 14], ['ทล./กม.', 28], ['เอกสารที่ยังขาด', 60], ['จำนวน', 10]];
   ws3.columns = H3.map(h => ({ width: h[1] }));
   headRow(ws3, 1, H3.map(h => h[0]));
   let n3 = 1;
@@ -6046,7 +6068,7 @@ async function exportExcel(rows, meta){
     const t = typeOf(x.permitType);
     docProgress(x).missing.forEach(d => {
       n3++;
-      [caseLabelOf(x, seqMap), typeShort(x.permitType), applicantText(x), x.applicantPhone || '', 'ทล.' + x.highway + ' กม.' + formatKm(x.km), d.label, docQty(t, d)].forEach((val, i) => {
+      [caseLabelOf(x, seqMap), typeShort(x.permitType), applicantText(x), x.applicantPhone || '', 'ทล.' + x.highway + ' กม.' + kmText(x), d.label, docQty(t, d)].forEach((val, i) => {
         const c = ws3.getCell(n3, i + 1); c.value = val || null; c.font = F({ size: 10 }); c.border = xlBorder(); c.alignment = { vertical: 'top', wrapText: i === 5 };
       });
     });
