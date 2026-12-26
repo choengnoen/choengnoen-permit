@@ -1035,11 +1035,13 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .send-hero.bad{background:linear-gradient(135deg,#d2503d,#9c2e20)}
 .send-hero.ontime{background:linear-gradient(135deg,#25a367,#14693d)}
 .send-hero.na{background:linear-gradient(135deg,#8792a0,#5d6875)}
-.send-right{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:12px;align-items:center;padding-right:56px;min-width:0}
-.send-right b{display:block;font-size:15px;font-weight:700;color:var(--ink)}
-.send-right .sr-sub{display:block;font-size:13px;color:var(--ink-soft);margin-top:2px}
-.send-right input[type=date]{width:100%;font-family:'Sarabun',sans-serif;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
-@media(max-width:720px){.send-a{grid-template-columns:1fr}.send-right{grid-template-columns:1fr;padding-right:0}}
+.send-hero{padding:10px 16px}
+.send-hero .big{font-size:40px}
+.send-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-content:center;min-width:0}
+.send-fields .wide{grid-column:1/-1}
+.send-fields .ref-prefix{white-space:normal;max-width:58%;font-size:13px;line-height:1.25;padding:6px 10px}
+.send-fields .ref-field input{min-width:60px}
+@media(max-width:720px){.send-a{grid-template-columns:1fr;gap:10px}.send-fields{grid-template-columns:1fr}.send-hero{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 10px;padding:6px 14px;border-radius:10px}.send-hero .big{font-size:22px;line-height:1.2}.send-hero .big.due span{font-size:17px}.send-hero .sh-st{align-self:auto;margin:0;padding:2px 10px}}
 .dl-pill{display:inline-block;border-radius:999px;padding:2px 11px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--paper-2);color:var(--ink-soft)}
 .dl-pill.ok{background:var(--green-bg);color:var(--green)}
 .dl-pill.near{background:var(--spot2-bg);color:var(--spot2-fg)}
@@ -1336,7 +1338,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .snap-stamp{padding:8px 16px 10px;background:#fff;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-mute);text-align:center}
 </style>
 <script src="emoji-img.js" defer></script>
-<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script>
+<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226" defer></script>
 </head>
 <body>
 <div class="page-loading-overlay" id="pageLoadingOverlay">
@@ -1624,12 +1626,12 @@ tr.route-editable:hover td{background:var(--amber-glow)}
     </div>
 
     <div class="card" id="fsecSend">
-      <div class="section-title"><span class="num">4</span> ผลการนำส่งเอกสาร</div>
+      <div class="section-title"><span class="num">4</span> ผลการนำส่งเอกสาร <span class="sub" id="sendSub"></span></div>
       <div class="send-a">
         <div class="send-hero" id="sendHero"></div>
-        <div class="send-right">
-          <div><b>วันที่ส่งเอกสารไปแขวง</b><span class="sr-sub" id="sendSub"></span></div>
-          <span id="sendSlot"></span>
+        <div class="send-fields">
+          <div class="field"><label>เลขที่หนังสือ (ส่งแขวง)</label><div class="ref-field" id="refField"><span class="ref-prefix" id="refPrefix">สทล.14 ขท.ระยอง.</span><input type="text" id="f_referenceNo"></div></div>
+          <div class="field"><label>วันที่หนังสือ (ส่งแขวง)</label><span id="sendSlot"></span></div>
         </div>
       </div>
     </div>
@@ -4118,7 +4120,6 @@ function renderStepList(){
       </div>`;
     if (s.field === 'sentDate') extra = `
       <div class="step-extra g2">
-        <div class="field"><label>เลขที่หนังสือส่ง</label><input type="text" id="f_outLetterNo" placeholder="เช่น ที่ คค 06087.4/…"></div>
         <div class="field"><label>เลขอ้างอิงในระบบ e-services</label><input type="text" id="f_eServiceRef"></div>
         <label class="chk-inline" style="grid-column:1/-1"><input type="checkbox" id="f_eServiceDone"> ลงข้อมูลในระบบ e-services กรมทางหลวงแล้ว</label>
       </div>`;
@@ -4151,6 +4152,44 @@ function refreshStepStates(){
     isCancelled(snap) ? 'ยกเลิก / ถอนเรื่อง' : (isDecided(snap) ? 'ได้ผลพิจารณาแล้ว' : ''));
   refreshDateHints();
 }
+/* ===== เลขที่หนังสืออ้างอิง: ส่วนหน้าตายตัว "สทล.14 ขท.ระยอง." ระบบใส่ให้ เจ้าหน้าที่พิมพ์เฉพาะส่วนที่เหลือ (เช่น 1/123) ===== */
+const REF_PREFIX = 'สทล.14 ขท.ระยอง.';
+// รับเลขเดิมที่มี "ที่" นำหน้าด้วย ; ต้องตามด้วยตัวเลข ไม่งั้นถือว่าไม่ตรงรูปแบบ
+const REF_PREFIX_RE = /^\s*(?:ที่?\s*)?สทล\.?\s*14\s*ขท\.?\s*ระยอง\.?\s*(?=[0-9๐-๙])/;
+let refFree = false;   // เลขเก่าที่ขึ้นต้นไม่ตรงรูปแบบนี้: แสดงทั้งข้อความในช่อง ไม่ตัดส่วนหน้า
+function refRestOf(text){ return String(text || '').replace(REF_PREFIX_RE, '').replace(/\s+/g, ''); }
+// จัดรูปแบบเลขที่หนังสือเต็ม: ตัด "ที่" นำหน้า, ระยอง1→ระยอง.1, เว้นวรรคหลัง สทล.14, ตัดช่องว่าง/ขึ้นบรรทัดใหม่ในส่วนท้าย — ถ้าไม่ตรงรูปแบบให้คงเดิม
+function normalizeRefNo(text){
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  if (!REF_PREFIX_RE.test(raw)) return raw;
+  const rest = refRestOf(raw);
+  return rest ? REF_PREFIX + rest : '';
+}
+function setReferenceNoField(full){
+  const input = document.getElementById('f_referenceNo'), box = document.getElementById('refField');
+  const v = String(full || '').trim();
+  if (!v) { input.value = ''; refFree = false; }
+  else if (REF_PREFIX_RE.test(v)) { input.value = refRestOf(v); refFree = false; }
+  else { input.value = v; refFree = true; }
+  if (box) box.classList.toggle('ref-free', refFree);
+}
+function getReferenceNoField(){
+  const v = document.getElementById('f_referenceNo').value.trim();
+  if (!v) return '';
+  if (refFree) return v;
+  const rest = refRestOf(v);
+  return rest ? REF_PREFIX + rest : '';
+}
+function initReferenceNoField(){
+  const input = document.getElementById('f_referenceNo'), box = document.getElementById('refField');
+  if (!input || !box) return;
+  input.addEventListener('input', () => {
+    if (!refFree && REF_PREFIX_RE.test(input.value)) input.value = refRestOf(input.value);   // วางเลขเต็มลงมา ตัดส่วนหน้าที่ซ้ำให้
+    if (refFree && !input.value.trim()) { refFree = false; box.classList.remove('ref-free'); } // ล้างช่องแล้วกลับมาใช้ส่วนหน้ามาตรฐาน
+  });
+}
+initReferenceNoField();
 /* การ์ดกำหนดส่งเอกสารถึงแขวง (แบบเดียวกับระบบชี้แนวเขต): ครบกำหนด = วันรับเรื่อง + 10 วันทำการ (นับแบบเดียวกับรายการร่าง/LINE)
    วันครบกำหนดเป็นจุดเด่น · จำนวนวันทำการที่เหลือ/เกินเป็นป้ายรอง */
 const SEND_LIMIT_DAYS = 10;
@@ -4505,10 +4544,11 @@ function clearForm(){
   populateFiscalYearSelect();
   ['f_permitType','f_subType','f_receivedNo','f_typeDetail','f_reason','f_applicantName','f_orgName','f_applicantPhone','f_applicantAddress',
    'f_proxyName','f_proxyPhone','f_section','f_km','f_kmEnd','f_side','f_moo','f_tambon','f_amphoe','f_location','f_deedNo','f_landOwnerName',
-   'f_appointDate','f_inspectResult','f_inspectNote','f_outLetterNo','f_eServiceRef','f_storageLocation',
+   'f_appointDate','f_inspectResult','f_inspectNote','f_eServiceRef','f_storageLocation',
    'f_result','f_resultDate','f_permitNo','f_permitDate','f_validFrom','f_validTo','f_note','f_cancelReason'
   ].forEach(id => setV(id, ''));
   STEPS.forEach(s => setV('f_step_' + s.field, ''));
+  setReferenceNoField('');
   setV('f_dateReceived', todayYmd());
   syncFiscalYearFromDate();
   setV('f_receivedFrom', 'ยื่นที่หมวดฯ');
@@ -4553,8 +4593,9 @@ function loadRecordIntoForm(rec){
   setV('f_fiscalYear', fy);
   ['permitType','subType','receivedFrom','receivedNo','typeDetail','reason','applicantName','orgName','applicantPhone','applicantAddress',
    'proxyName','proxyPhone','side','location','tambon','amphoe','changwat','deedNo','landOwnerName','appointDate','inspectResult','inspectNote',
-   'outLetterNo','eServiceRef','storageLocation','result','resultDate','permitNo','permitDate','validFrom','validTo','note','cancelReason'
+   'eServiceRef','storageLocation','result','resultDate','permitNo','permitDate','validFrom','validTo','note','cancelReason'
   ].forEach(k => setV('f_' + k, rec[k] || ''));
+  setReferenceNoField(rec.outLetterNo);
   setV('f_dateReceived', rec.dateReceived || '');
   setV('f_applicantType', rec.applicantType || APPLICANT_TYPES[0]);
   setV('f_hasProxy', rec.hasProxy || 'ไม่มี');
@@ -4743,7 +4784,7 @@ async function saveFormRun(){
     mortgaged: snap.mortgaged, toWaterway: snap.toWaterway,
     docs,
     appointDate: v('f_appointDate'), inspectResult: v('f_inspectResult'), inspectNote: v('f_inspectNote').trim(),
-    outLetterNo: v('f_outLetterNo').trim(), eServiceRef: v('f_eServiceRef').trim(),
+    outLetterNo: getReferenceNoField(), eServiceRef: v('f_eServiceRef').trim(),
     eServiceDone: document.getElementById('f_eServiceDone').checked,
     storageLocation: oldRec ? (oldRec.storageLocation || '') : '',  // ช่องที่เก็บสำเนาตัดออกแล้ว คงค่าเดิมไว้
     result, resultDate: result ? v('f_resultDate') : '', permitNo: v('f_permitNo').trim(), permitDate: v('f_permitDate'),
@@ -4807,7 +4848,6 @@ function initFormUi(){
   // ช่องวันที่ส่งเอกสารไปแขวง: ย้ายช่องของขั้น "นำส่ง" (ส่วนขั้นตอนถูกซ่อน) มาไว้ในการ์ดผลการนำส่งเอกสาร — ยังเป็นช่องเดิม บันทึกค่าเดิม
   const sentIn = document.getElementById('f_step_sentDate');
   document.getElementById('sendSlot').replaceWith(sentIn);
-  sentIn.title = 'วันที่ส่งเอกสารถึงแขวง';
   sentIn.addEventListener('change', refreshStepStates);
   // เลือกประเภทงาน / ลักษณะ / ประเภทผู้ขอ
   renderTypeGrid();
