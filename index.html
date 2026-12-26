@@ -1339,7 +1339,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .snap-stamp{padding:8px 16px 10px;background:#fff;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-mute);text-align:center}
 </style>
 <script src="emoji-img.js" defer></script>
-<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226b" defer></script>
+<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226b" defer></script><script src="print-picker.js?v=20261226" defer></script>
 </head>
 <body>
 <div class="page-loading-overlay" id="pageLoadingOverlay">
@@ -5834,7 +5834,68 @@ function closeExportMenu(){
   const m = document.getElementById('exportMenu');
   if (m) { m.style.display = 'none'; m.innerHTML = ''; }
 }
+/* ============ เลือกข้อมูลที่จะพิมพ์ (หน้าต่างอยู่ใน print-picker.js) ============ */
+function openPrintPicker(){
+  if (!records.length) { showToast('ไม่มีเรื่องให้พิมพ์'); return; }
+  const seqMap = computeSeqMap(), D = s => s ? formatThaiDate(s) : '';
+  const scopes = [{ k: 'all', label: 'ทั้งหมด', n: records.length }];
+  if (hasListFilters()) scopes.unshift({ k: 'filtered', label: 'ตามตัวกรอง', n: getListRecords('filtered').length, desc: describeListFilters().join(' · ') });
+  const proxy = (r, k) => r.hasProxy === 'มี' ? r[k] : '';
+  PrintPicker.open({
+    sys: 'permit', unit: 'เรื่อง', scopes,
+    title: 'รายงานงานขออนุญาตดำเนินการใดๆ ในเขตทางหลวง หมวดทางหลวงเชิงเนิน',
+    foot: 'ข้อมูลจากระบบงานขออนุญาตในเขตทาง หมวดทางหลวงเชิงเนิน — กำหนดส่ง ' + SEND_WORKDAYS + ' วันทำการนับจากวันที่เอกสารถูกต้องครบถ้วน',
+    fileName: () => 'รายงานขออนุญาตในเขตทาง_' + todayYmd(),
+    rows: k => getListRecords(k).slice().sort((a, b) => (b.dateReceived || '').localeCompare(a.dateReceived || '')),
+    no: r => caseLabelOf(r, seqMap),
+    legacy: k => runExport('pdf', k),
+    tiles: rows => { const s = summarize(rows); return [[s.total, 'เรื่องทั้งหมด'], [s.office, 'ดำเนินการในหมวดฯ'], [s.waiting, 'รอผลจากแขวงฯ'], [s.approved, 'อนุญาต'], [s.denied, 'ไม่อนุญาต'], [s.overdue, 'เกินกำหนดส่ง']]; },
+    groups: [
+      { name: 'งานที่ขอ', fields: [
+        { k: 'type', label: 'ประเภทงาน', w: 32, t: 1, hd: 1, get: r => typeShort(r.permitType) },
+        { k: 'law', label: 'มาตรา', w: 15, a: 'c', get: r => (typeOf(r.permitType) || {}).section },
+        { k: 'sub', label: 'ลักษณะ', w: 34, get: r => r.subType },
+        { k: 'detail', label: 'รายละเอียด', w: 40, get: r => r.typeDetail },
+        { k: 'reason', label: 'เหตุผล', w: 36, get: r => r.reason } ] },
+      { name: 'ผู้ขออนุญาต', fields: [
+        { k: 'name', label: 'ชื่อผู้ขอ', w: 34, t: 1, get: r => r.applicantName },
+        { k: 'org', label: 'บริษัท/หน่วยงาน', w: 34, t: 1, get: r => r.orgName },
+        { k: 'kind', label: 'ประเภทผู้ขอ', w: 24, get: r => r.applicantType },
+        { k: 'tel', label: 'เบอร์โทร', w: 23, a: 'c', get: r => r.applicantPhone },
+        { k: 'addr', label: 'ที่อยู่', w: 44, get: r => r.applicantAddress },
+        { k: 'proxy', label: 'ผู้รับมอบอำนาจ', w: 34, get: r => proxy(r, 'proxyName') },
+        { k: 'proxyTel', label: 'เบอร์โทรผู้รับมอบ', w: 23, a: 'c', get: r => proxy(r, 'proxyPhone') } ] },
+      { name: 'สถานที่', fields: [
+        { k: 'hw', label: 'ทล.', w: 12, t: 1, hd: 1, a: 'c', pre: 'ทล.', get: r => r.highway },
+        { k: 'section', label: 'ตอน', w: 28, hd: 1, get: r => r.section },
+        { k: 'km', label: 'กม.', w: 20, t: 1, hd: 1, a: 'c', pre: 'กม.', get: r => kmText(r) },
+        { k: 'side', label: 'ด้าน', w: 16, hd: 1, get: r => r.side },
+        { k: 'location', label: 'บริเวณ', w: 30, get: r => r.location },
+        { k: 'place', label: 'พื้นที่', w: 36, get: r => placeText(r) },
+        { k: 'deed', label: 'โฉนดเลขที่', w: 22, get: r => r.deedNo },
+        { k: 'landOwner', label: 'เจ้าของที่ดิน', w: 34, get: r => r.permitType === 'access' ? (r.landOwnerSame === 'ไม่ใช่' ? (r.landOwnerName || 'บุคคลอื่น') : 'ผู้ขอเป็นเจ้าของเอง') : '' } ] },
+      { name: 'เอกสารและการตรวจ', fields: [
+        { k: 'docs', label: 'เอกสาร (มี/ต้องใช้)', w: 20, t: 1, a: 'c', get: r => { const p = docProgress(r); return p.need ? p.have + '/' + p.need : ''; } },
+        { k: 'inspect', label: 'ความเห็นตรวจพื้นที่', w: 34, get: r => r.inspectResult },
+        { k: 'inspectNote', label: 'ผลตรวจพื้นที่', w: 40, get: r => r.inspectNote },
+        { k: 'missing', label: 'เอกสารที่ยังขาด', w: 50, full: 1, get: r => docProgress(r).missing.map(d => d.label).join('; ') } ] },
+      { name: 'ขั้นตอน', fields: STEPS.map(s => ({ k: s.field, label: ({ dateReceived: 'รับเรื่อง', docCheckedDate: 'เอกสารครบ', inspectedDate: 'ตรวจพื้นที่', memoDate: 'จัดทำบันทึก', signedDate: 'ลงนาม', sentDate: 'ส่งแขวง' })[s.field] || s.label, w: 19, a: 'c', t: s.field === 'dateReceived' || s.field === 'sentDate' ? 1 : 0, get: r => D(r[s.field]) })).concat([
+        { k: 'due', label: 'กำหนดส่ง', w: 19, a: 'c', get: r => D(deadlineInfo(r).due) },
+        { k: 'dueText', label: 'ผลการส่ง', w: 30, t: 1, get: r => deadlineInfo(r).text, tone: r => { const c = deadlineInfo(r).cls; return c === 'ok' || c === 'bad' ? c : c === 'near' ? 'mid' : 'na'; } } ]) },
+      { name: 'ผลพิจารณาและอ้างอิง', fields: [
+        { k: 'status', label: 'สถานะ', w: 32, t: 1, hd: 1, get: r => caseStatus(r).text, tone: r => ({ approved: 'ok', denied: 'bad', cancel: 'na' })[caseStatus(r).key] || 'mid' },
+        { k: 'outNo', label: 'หนังสือส่งแขวง', w: 32, get: r => r.outLetterNo },
+        { k: 'eservice', label: 'e-services', w: 24, get: r => r.sentDate ? (r.eServiceDone ? 'ลงแล้ว' : 'ยังไม่ลง') + (r.eServiceRef ? ' · ' + r.eServiceRef : '') : '' },
+        { k: 'resultDate', label: 'วันที่ได้รับผล', w: 19, a: 'c', get: r => D(r.resultDate) },
+        { k: 'permitNo', label: 'หนังสืออนุญาต', w: 32, get: r => (r.permitNo || '') + (r.permitDate ? ' ลว. ' + D(r.permitDate) : '') },
+        { k: 'valid', label: 'ระยะเวลาอนุญาต', w: 36, get: r => r.validFrom || r.validTo ? (D(r.validFrom) || '-') + ' ถึง ' + (D(r.validTo) || '-') : '' },
+        { k: 'by', label: 'ผู้บันทึก', w: 32, get: r => r.recordedBy },
+        { k: 'note', label: 'หมายเหตุ', w: 40, full: 1, get: r => [r.note, r.cancelled ? 'ยกเลิก: ' + (r.cancelReason || '') : ''].filter(Boolean).join(' · ') } ] }
+    ]
+  });
+}
 function openExportMenu(kind){
+  if (kind === 'pdf' && window.PrintPicker) { closeExportMenu(); openPrintPicker(); return; }
   if (!hasListFilters()) { runExport(kind, 'all'); return; }
   const menu = document.getElementById('exportMenu');
   const nFiltered = getListRecords('filtered').length;
