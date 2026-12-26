@@ -1123,7 +1123,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .addr-grid .a-house{grid-column:span 2}.addr-grid .a-moo{grid-column:span 1}.addr-grid .a-street{grid-column:span 3}
 .addr-grid .a-tam{grid-column:span 3}.addr-grid .a-chip{grid-column:span 3}
 .addr-grid.addr-manual{margin-top:10px}.addr-grid.addr-manual .a-prov,.addr-grid.addr-manual .a-amp,.addr-grid.addr-manual .a-zip{grid-column:span 4}
-@media(max-width:720px){.addr-grid{grid-template-columns:1fr 1fr}.addr-grid .field{grid-column:span 1 !important}.addr-grid .a-name,.addr-grid .a-street,.addr-grid .a-org,.addr-grid .a-chip{grid-column:1/-1 !important}}
+@media(max-width:720px){.addr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.addr-grid .field{grid-column:span 1 !important}.addr-grid .a-name,.addr-grid .a-street,.addr-grid .a-org,.addr-grid .a-chip{grid-column:1/-1 !important}}
 .addr-chip{display:flex;align-items:center;gap:8px;height:var(--field-h);box-sizing:border-box;padding:0 10px;background:#fff;border:1px solid #cfe6d9;border-radius:8px;font-size:14.5px;white-space:nowrap}
 .addr-chip.empty{border:1px dashed #c9cec7;background:#fafbfa;color:var(--ink-mute);font-size:13px}
 .addr-chip #addrChipText{overflow:hidden;text-overflow:ellipsis;min-width:0}
